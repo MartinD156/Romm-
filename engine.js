@@ -88,6 +88,27 @@ function solve(hand,max){
   return {melds:ms,val:sum(ms.map(mv))};
 }
 
+// Erstauslage: eine einzelne Kombination muss min Punkte erreichen, der Rest darf dazu
+function eroeffne(hand,min,max){
+  if(!min)return solve(hand,max);
+  const pool={},jo=hand.filter(J);let best={melds:[],val:0},bw=0;
+  for(const c of hand)if(!J(c))pool[c%52]??=c;
+  const probier=(keys,bau)=>{
+    const nat=keys.map(k=>pool[k]).filter(c=>c!==undefined),j=keys.length-nat.length;
+    if(j>jo.length||nat.length<2||nat.length<=j||keys.length>max)return;
+    const js=jo.slice(0,j),m=bau(keys.map(k=>pool[k]??js.pop()));if(mv(m)<min)return;
+    const r=solve(hand.filter(c=>!m.c.includes(c)),max-m.c.length),val=mv(m)+r.val,w=val-7*sum([m,...r.melds].map(jn));
+    if(w>bw){bw=w;best={melds:[m,...r.melds],val}}
+  };
+  for(const x of [1,10,11,12,13])for(let b=1;b<16;b++){
+    const ks=[0,1,2,3].filter(s=>b>>s&1).map(s=>s*13+x-1);if(ks.some(k=>pool[k]===undefined))continue;
+    for(let n=Math.max(3,ks.length);n<5;n++)probier([...ks,...Array(n-ks.length).fill(-1)],c=>({t:'s',r:x,c}));
+  }
+  for(let s=0;s<4;s++)for(let a=1;a<13;a++)for(let n=3;a+n<16;n++)
+    probier(Array.from({length:n},(_,i)=>s*13+(a+i-1)%13),c=>({t:'r',s,a,c}));
+  return best;
+}
+
 function newGame(cfg,wer){const n=cfg.n+1;return deal({cfg,n,...wer,tot:Array(n).fill(0),round:0,hist:[]})}
 function deal(G){
   const d=shuffle(Array.from({length:110},(_,i)=>i));
@@ -131,6 +152,7 @@ function willTake(G){
 }
 function pickDiscard(G){
   const p=G.turn,h=G.hands[p],nx=(p+1)%G.n,inM=new Set(solve(h,h.length).melds.flatMap(m=>m.c));
+  const jagd=!G.opened[p]&&G.cfg.min>0;
   let best=null,bs=1e9;
   for(const c of h){
     if(c===G.took&&h.length>1)continue;
@@ -138,10 +160,10 @@ function pickDiscard(G){
     if(!J(c)){
       for(const o of h)if(o!==c&&!J(o)&&o%52!==c%52){
         if(R(o)===R(c))k+=6;
-        else if(S(o)===S(c)){const d=Math.min(Math.abs(R(o)-R(c)),Math.abs((R(o)===1?14:R(o))-(R(c)===1?14:R(c))));k+=d===1?6:d===2?4:0}
+        else if(S(o)===S(c)){if(jagd&&hv(o)>8&&hv(c)>8&&Math.abs((R(o)===1?14:R(o))-(R(c)===1?14:R(c)))<4)k+=5;const d=Math.min(Math.abs(R(o)-R(c)),Math.abs((R(o)===1?14:R(o))-(R(c)===1?14:R(c))));k+=d===1?6:d===2?4:0}
       }
       if(inM.has(c))k+=14;
-      k-=hv(c)*.4;
+      k+=jagd?hv(c)*.3:-hv(c)*.4;
       if(G.opened[nx]&&G.melds.some(m=>fits(m,c)))k+=9;
     }
     k+=Math.random();if(k<bs){bs=k;best=c}
@@ -156,8 +178,8 @@ function* ai(G){
     yield take?{a:'nimmt',c:top}:{a:'zieht'};
   }else if(!darfAnlegen(G)&&G.pts)undo(G); // Zug eines Menschen übernehmen
   const h=G.hands[p];
-  const s=solve(h,h.length-1);
-  if(s.melds.length&&(G.war||G.pts+s.val>=G.cfg.min)){for(const m of s.melds)lay(G,m);yield{a:'legt',n:s.melds.length,v:s.val}}
+  const s=darfAnlegen(G)?solve(h,h.length-1):eroeffne(h,G.cfg.min,h.length-1);
+  if(s.melds.length){for(const m of s.melds)lay(G,m);yield{a:'legt',n:s.melds.length,v:s.val}}
   if(darfAnlegen(G)){
     const eng=Math.min(...G.hands.filter((_,i)=>i!==p).map(x=>x.length))<4;
     let any=0;
@@ -197,9 +219,8 @@ function aktion(G,p,x){
   if(x.a==='lay'){
     const m=meld(ids);if(!m)return nein('Das ist keine Kombination.');
     if(h.length-ids.length<1)return nein('Eine Karte muss bleiben.','Die letzte Karte legst du ab.');
-    lay(G,m);
-    return darfAnlegen(G)?ja({a:'legt',v:G.pts},mv(m)+' Punkte ausgelegt.','Du kannst anlegen oder ablegen.')
-      :ja({a:'probiert'},`Noch ${G.cfg.min-G.pts} Punkte.`,'Leg mehr aus oder nimm alles zurück.');
+    if(!darfAnlegen(G)&&mv(m)<G.cfg.min)return nein(`Das sind nur ${mv(m)} Punkte.`,`Deine erste Kombination braucht allein ${G.cfg.min} Punkte.`);
+    lay(G,m);return ja({a:'legt',v:G.pts},mv(m)+' Punkte ausgelegt.','Du kannst weiter auslegen, anlegen oder ablegen.');
   }
   if(x.a==='add'){
     if(!Number.isInteger(x.i)||!G.melds[x.i]||!ids.length)return nein('Das passt hier nicht.');

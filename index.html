@@ -166,7 +166,7 @@ dialog li{margin-bottom:7px}dialog ul{padding-left:20px;margin:0}
 <li>Zieh eine Karte, leg aus, wenn du kannst, und leg zum Schluss eine Karte ab. Wer so die letzte Karte ablegt, gewinnt die Runde.</li>
 <li><b>Satz:</b> drei oder vier Karten mit gleichem Wert und verschiedenen Farben.</li>
 <li><b>Reihe:</b> mindestens drei aufeinanderfolgende Karten einer Farbe. Das Ass steht vor der 2 oder nach dem König.</li>
-<li><b>Erstauslage:</b> Deine ersten Kombinationen müssen im selben Zug zusammen die eingestellte Punktzahl erreichen. Danach darfst du anlegen, Joker tauschen und vom Ablagestapel ziehen.</li>
+<li><b>Erstauslage:</b> Deine erste Kombination muss für sich allein die eingestellte Punktzahl erreichen, zum Beispiel 10, Bube, Dame und König einer Farbe mit 40 Punkten. Mehrere kleine zusammen zählen nicht. Danach darfst du weiter auslegen, anlegen, Joker tauschen und in den nächsten Zügen vom Ablagestapel ziehen.</li>
 <li><b>Joker</b> ersetzen jede Karte. Eine Kombination braucht aber mehr echte Karten als Joker. Hast du die ersetzte Karte, tauschst du sie gegen den Joker.</li>
 <li>Eine Karte, die du vom Ablagestapel genommen hast, darfst du nicht im selben Zug wieder ablegen, außer sie ist deine letzte.</li>
 <li><b>Werte:</b> 2 bis 10 zählen ihren Wert, Bube, Dame und König 10, das Ass 11 (vor der 2 nur 1). Ein ausgelegter Joker zählt wie die ersetzte Karte, auf der Hand 20.</li>
@@ -232,7 +232,7 @@ function render(){
     :'<p>Noch liegt nichts auf dem Tisch.</p>';
   $('hand').innerHTML=order.map(c=>karte(c,(sel.has(c)?'sel ':'')+(c===frisch&&my?'frisch':''),'button',`aria-pressed="${sel.has(c)}"`)).join('');
   const m=s.length>2?meld(s):null,min=G.cfg.min;
-  $('stand').innerHTML=play&&!G.war&&G.pts&&G.pts<min?`Erstauslage: <b>${G.pts} von ${min}</b>`:m?`Auswahl: <b>${mv(m)} Punkte</b>`:`Runde ${G.round}/${G.cfg.rounds}, <b>${G.tot[me]} Punkte</b>`;
+  $('stand').innerHTML=m&&my&&min&&!darfAnlegen(G)?`Auswahl: <b>${mv(m)} von ${min} Punkten</b>`:m?`Auswahl: <b>${mv(m)} Punkte</b>`:`Runde ${G.round}/${G.cfg.rounds}, <b>${G.tot[me]} Punkte</b>`;
   $('lay').disabled=!(play&&m);$('lay').classList.toggle('haupt',!!(play&&m));
   $('ab').disabled=!(play&&s.length===1);$('ab').classList.toggle('haupt',play&&s.length===1);
   $('undo').disabled=!(play&&G.neu.length);$('tipp').disabled=!my;
@@ -284,8 +284,8 @@ function tipp(){
   sel.clear();
   if(darfAnlegen(G))for(const c of h){const m=G.melds.find(m=>{const f=fits(m,c);return f==='swap'||f&&!J(c)&&h.length>1});
     if(m){sel.add(c);return sag(nm(c)+' passt.',fits(m,c)==='swap'?'Tausch sie gegen den Joker.':'Tippe auf die gelbe Kombination.')}}
-  const s=solve(h,h.length-1);
-  if(s.melds.length&&(G.war||G.pts+s.val>=G.cfg.min)){s.melds[0].c.forEach(c=>sel.add(c));return sag('Das kannst du auslegen.',s.melds.length>1?`Zusammen sind ${s.val} Punkte drin.`:'')}
+  const s=darfAnlegen(G)?solve(h,h.length-1):eroeffne(h,G.cfg.min,h.length-1);
+  if(s.melds.length){s.melds[0].c.forEach(c=>sel.add(c));return sag('Das kannst du auslegen.',s.melds.length>1?`Zusammen sind ${s.val} Punkte drin.`:'')}
   if(G.pts&&!darfAnlegen(G))return sag('Das reicht noch nicht.','Tippe auf „Zurück“ und sammle weiter.');
   const d=pickDiscard(G);sel.add(d);sag(`Wirf ${nm(d)} ab.`,'Sie hilft dir am wenigsten.');
 }

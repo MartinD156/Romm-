@@ -1,0 +1,9 @@
+{
+  "name": "romme-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rommé für bis zu sechs Spieler, Menschen und Computergegner gemischt",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" }
+}

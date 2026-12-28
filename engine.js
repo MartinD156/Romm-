@@ -121,16 +121,17 @@ function finish(G,p){
   const r=G.hands.map((h,i)=>i===p?0:sum(h.map(hv))*f);
   r.forEach((x,i)=>G.tot[i]+=x);G.hist.push(r);G.res={p,r,hand:f===2};G.phase='ende';delete G.hand_;
 }
-function draw(G,vonAblage){
-  const h=G.hands[G.turn];let c;
-  if(vonAblage){c=G.disc.pop();G.took=c}
-  else{
-    if(!G.stock.length){const t=G.disc.pop();G.stock=shuffle(G.disc);G.disc=t===undefined?[]:[t]}
-    if(!G.stock.length){finish(G,-1);return null}
-    c=G.stock.pop();G.took=null;
-  }
-  h.push(c);G.phase='play';G.neu=[];G.pts=0;G.war=G.opened[G.turn];
+function draw(G){ // Pflichtkarte vom Ziehstapel
+  const h=G.hands[G.turn];
+  if(!G.stock.length){const t=G.disc.pop();G.stock=shuffle(G.disc);G.disc=t===undefined?[]:[t]}
+  if(!G.stock.length){finish(G,-1);return null}
+  const c=G.stock.pop();h.push(c);
+  G.took=null;G.phase='play';G.neu=[];G.pts=0;G.war=G.opened[G.turn];
   G.snap=JSON.stringify({h,melds:G.melds});return c;
+}
+function nimm(G){ // dazu einmal pro Zug die oberste Karte der Ablage
+  const c=G.disc.pop();G.hands[G.turn].push(c);G.took=c;
+  const s=JSON.parse(G.snap);s.h.push(c);G.snap=JSON.stringify(s);return c;
 }
 const drop=(h,ids)=>{for(const c of ids)h.splice(h.indexOf(c),1)};
 const darfAnlegen=G=>G.war||(G.pts>0&&G.pts>=G.cfg.min);
@@ -144,18 +145,21 @@ function discard(G,c){
   G.turn=(p+1)%G.n;G.phase='draw';G.took=null;G.snap=null;
 }
 // Computergegner
-function willTake(G){
-  const p=G.turn,c=G.disc.at(-1),h=G.hands[p];
-  if(c===undefined||!G.opened[p])return false;
-  if(J(c)||G.melds.some(m=>fits(m,c)))return true;
-  return solve([...h,c],h.length).val>solve(h,h.length).val;
+function willTake(G){ // Lohnt sich die zusätzliche Karte von der Ablage?
+  const h=G.hands[G.turn],c=G.disc.at(-1);
+  if(c===undefined||G.took!==null)return false;
+  if(J(c))return true;
+  const auf=darfAnlegen(G),beste=(x,n)=>auf?solve(x,n):eroeffne(x,G.cfg.min,n),zahl=r=>sum(r.melds.map(m=>m.c.length));
+  if(zahl(beste(h,h.length))===h.length)return true;          // alles auslegbar: die Karte dient zum Ablegen
+  if(auf&&h.length===1&&G.melds.some(m=>fits(m,h[0])))return true;
+  if(!auf&&zahl(beste([...h,c],h.length))>zahl(beste(h,h.length-1)))return true;
+  return zahl(solve([...h,c],h.length))>zahl(solve(h,h.length-1))+1;
 }
 function pickDiscard(G){
   const p=G.turn,h=G.hands[p],nx=(p+1)%G.n,inM=new Set(solve(h,h.length).melds.flatMap(m=>m.c));
   const jagd=!G.opened[p]&&G.cfg.min>0;
   let best=null,bs=1e9;
   for(const c of h){
-    if(c===G.took&&h.length>1)continue;
     let k=J(c)?1000:0;
     if(!J(c)){
       for(const o of h)if(o!==c&&!J(o)&&o%52!==c%52){
@@ -173,11 +177,11 @@ function pickDiscard(G){
 function* ai(G){
   const p=G.turn;
   if(G.phase==='draw'){
-    const take=willTake(G),top=G.disc.at(-1);
-    if(draw(G,take)===null)return;
-    yield take?{a:'nimmt',c:top}:{a:'zieht'};
+    if(draw(G)===null)return;
+    yield{a:'zieht'};
   }else if(!darfAnlegen(G)&&G.pts)undo(G); // Zug eines Menschen übernehmen
   const h=G.hands[p];
+  if(willTake(G))yield{a:'nimmt',c:nimm(G)};
   const s=darfAnlegen(G)?solve(h,h.length-1):eroeffne(h,G.cfg.min,h.length-1);
   if(s.melds.length){for(const m of s.melds)lay(G,m);yield{a:'legt',n:s.melds.length,v:s.val}}
   if(darfAnlegen(G)){
@@ -193,6 +197,10 @@ function* ai(G){
       }}
     const z=solve(h,h.length-1);
     if(z.melds.length){z.melds.forEach(m=>lay(G,m));any++}
+    if(h.length===1&&willTake(G)){ // letzte Karte anlegen, Ablagekarte wieder ablegen
+      const x=h[0];yield{a:'nimmt',c:nimm(G)};
+      const i=G.melds.findIndex(m=>fits(m,x));if(i>=0){layoff(G,i,x);any++}
+    }
     if(any)yield{a:'legt an'};
   }
   const d=pickDiscard(G);discard(G,d);yield{a:'wirft',c:d};
@@ -208,14 +216,17 @@ function aktion(G,p,x){
   if(G.phase==='ende'||G.turn!==p)return nein('Du bist nicht dran.');
   const h=G.hands[p],ids=[...new Set(Array.isArray(x.ids)?x.ids:[])];
   if(ids.some(c=>!h.includes(c)))return nein('Diese Karte hast du nicht.');
-  if(x.a==='draw'){
+  if(x.a==='draw'&&!x.ab){
     if(G.phase!=='draw')return nein('Du hast schon gezogen.');
-    if(x.ab&&!G.opened[p])return nein('Noch gesperrt.','Von der Ablage ziehst du erst nach deiner Erstauslage.');
-    if(x.ab&&!G.disc.length)return nein('Die Ablage ist leer.');
-    const c=draw(G,!!x.ab);
-    return c===null?ja({a:'aus'},'Keine Karten mehr.'):ja(x.ab?{a:'nimmt',c}:{a:'zieht'},nm(c)+' gezogen.','Leg aus oder wirf eine Karte ab.',c);
+    const c=draw(G);
+    return c===null?ja({a:'aus'},'Keine Karten mehr.'):ja({a:'zieht'},nm(c)+' gezogen.','Nimm auf Wunsch die Ablage dazu, leg aus oder wirf eine Karte ab.',c);
   }
-  if(G.phase!=='play')return nein('Zieh zuerst eine Karte.');
+  if(G.phase!=='play')return nein('Zieh zuerst vom Stapel.',x.ab?'Danach darfst du die Ablage dazunehmen.':'');
+  if(x.a==='draw'){
+    if(G.took!==null)return nein('Nur eine Karte pro Zug.','Du hast schon von der Ablage genommen.');
+    if(!G.disc.length)return nein('Die Ablage ist leer.');
+    const c=nimm(G);return ja({a:'nimmt',c},nm(c)+' genommen.','Du darfst sie auch wieder ablegen.',c);
+  }
   if(x.a==='lay'){
     const m=meld(ids);if(!m)return nein('Das ist keine Kombination.');
     if(h.length-ids.length<1)return nein('Eine Karte muss bleiben.','Die letzte Karte legst du ab.');
@@ -236,7 +247,6 @@ function aktion(G,p,x){
   if(x.a==='discard'){
     if(ids.length!==1)return nein('Wähl eine Karte aus.');
     if(G.pts&&!darfAnlegen(G))return nein(`Erst ${G.pts} von ${G.cfg.min} Punkten.`,'Leg mehr aus oder tippe auf „Zurück“.');
-    if(ids[0]===G.took&&h.length>1)return nein('Andere Karte, bitte.','Diese hast du gerade von der Ablage genommen.');
     discard(G,ids[0]);return ja({a:'wirft',c:ids[0]},'');
   }
   return nein('Unbekannter Zug.');

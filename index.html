@@ -120,7 +120,7 @@ fieldset>label{font-weight:700}
 .m .k.jo svg{width:22px;height:22px;left:2px;top:7px}.m .k.jo small{position:absolute;left:3px;bottom:4px;font-size:13px;color:var(--schwarz)}
 .m.neu{background:var(--hell)}.m.passt{box-shadow:0 0 0 3px var(--gelb)}
 #unten{background:var(--tief);padding:8px 10px max(10px,env(safe-area-inset-bottom));box-shadow:0 0 0 100vmax var(--tief);clip-path:inset(0 -100vmax)}
-#hand{display:grid;grid-template-columns:repeat(7,var(--w));gap:9px 4px;justify-content:center;min-height:calc(var(--w)*2.8 + 9px);touch-action:none;padding-top:5px}
+#hand{--w:min(calc((min(100vw,620px) - 20px - (var(--sp,7) - 1)*4px)/var(--sp,7)),10.5dvh,76px);display:grid;grid-template-columns:repeat(var(--sp,7),var(--w));gap:9px 4px;justify-content:center;min-height:calc(var(--w)*2.8 + 9px);touch-action:none;padding-top:5px}
 #hand .k{transition:transform .12s}
 #hand .k.sel{transform:translateY(-7px);box-shadow:0 0 0 3px var(--gelb)}
 #hand .k.frisch::after{content:"";position:absolute;right:7%;top:6%;width:9px;height:9px;border-radius:9px;background:var(--hell)}
@@ -163,12 +163,12 @@ dialog li{margin-bottom:7px}dialog ul{padding-left:20px;margin:0}
 <dialog id="dMenu"><h2>Pause</h2><button class="btn haupt" data-zu>Weiterspielen</button><button class="btn" data-regeln>Regeln</button><button class="btn" id="neu">Zum Startbildschirm</button></dialog>
 <dialog id="dRegeln"><h2>Regeln</h2><ul>
 <li>Gespielt wird mit 110 Karten: zwei Blatt zu 52 und sechs Joker. Jeder bekommt 13.</li>
-<li>Zieh eine Karte, leg aus, wenn du kannst, und leg zum Schluss eine Karte ab. Wer so die letzte Karte ablegt, gewinnt die Runde.</li>
+<li>Zieh in jedem Zug eine Karte vom Ziehstapel. Danach darfst du einmal pro Zug die oberste Karte vom Ablagestapel dazunehmen, auch schon vor deiner Erstauslage. Leg aus, wenn du kannst, und leg zum Schluss eine Karte ab. Wer so die letzte Karte ablegt, gewinnt die Runde.</li>
 <li><b>Satz:</b> drei oder vier Karten mit gleichem Wert und verschiedenen Farben.</li>
 <li><b>Reihe:</b> mindestens drei aufeinanderfolgende Karten einer Farbe. Das Ass steht vor der 2 oder nach dem König.</li>
-<li><b>Erstauslage:</b> Deine erste Kombination muss für sich allein die eingestellte Punktzahl erreichen, zum Beispiel 10, Bube, Dame und König einer Farbe mit 40 Punkten. Mehrere kleine zusammen zählen nicht. Danach darfst du weiter auslegen, anlegen, Joker tauschen und in den nächsten Zügen vom Ablagestapel ziehen.</li>
+<li><b>Erstauslage:</b> Deine erste Kombination muss für sich allein die eingestellte Punktzahl erreichen, zum Beispiel 10, Bube, Dame und König einer Farbe mit 40 Punkten. Mehrere kleine zusammen zählen nicht. Danach darfst du weiter auslegen, anlegen und Joker tauschen.</li>
 <li><b>Joker</b> ersetzen jede Karte. Eine Kombination braucht aber mehr echte Karten als Joker. Hast du die ersetzte Karte, tauschst du sie gegen den Joker.</li>
-<li>Eine Karte, die du vom Ablagestapel genommen hast, darfst du nicht im selben Zug wieder ablegen, außer sie ist deine letzte.</li>
+<li>Eine Karte, die du vom Ablagestapel genommen hast, darfst du im selben Zug wieder ablegen.</li>
 <li><b>Werte:</b> 2 bis 10 zählen ihren Wert, Bube, Dame und König 10, das Ass 11 (vor der 2 nur 1). Ein ausgelegter Joker zählt wie die ersetzte Karte, auf der Hand 20.</li>
 <li>Nach der Runde zählen die Handkarten der Verlierer als Minuspunkte, doppelt bei <b>Hand-Rommé</b>: Der Sieger hat alles in einem einzigen Zug ausgelegt. Am Ende gewinnt, wer die wenigsten Punkte hat.</li>
 <li><b>Bedienung:</b> Tippe Karten an und dann auf „Auslegen“. Zum Anlegen oder Jokertauschen tippst du auf die Kombination. Du kannst Karten auch ziehen: zum Sortieren, auf eine Kombination oder auf den Ablagestapel.</li>
@@ -203,7 +203,7 @@ const ich=()=>G.turn===me&&G.phase!=='ende'&&!vertreten(me);
 const name=i=>i===me?'Du':esc(G.namen[i]);
 function sagEv(e){
   const n=name(e.p),du=e.p===me,v=(a,b)=>`${n} ${du?a:b}`;
-  return {zieht:v('ziehst.','zieht.'),nimmt:v('nimmst ','nimmt ')+nm(e.c)+'.',legt:v('legst','legt')+` aus: ${e.v} Punkte.`,'legt an':v('legst an.','legt an.'),
+  return {zieht:v('ziehst.','zieht.'),nimmt:v('nimmst ','nimmt ')+nm(e.c)+' von der Ablage.',legt:v('legst','legt')+` aus: ${e.v} Punkte.`,'legt an':v('legst an.','legt an.'),
     tauscht:v('tauschst','tauscht')+' einen Joker.',probiert:v('legst aus …','legt aus …'),wirft:v('wirfst ','wirft ')+(e.c==null?'':nm(e.c))+' ab.',aus:'Keine Karten mehr.'}[e.a]||'';
 }
 
@@ -218,18 +218,19 @@ function abgleich(){ // Handreihenfolge mit dem Spielstand abgleichen
 }
 function render(){
   if(!G)return;if(drag?.on){offen=true;return}
-  abgleich();const my=ich(),play=my&&G.phase==='play',ziehen=my&&G.phase==='draw';
+  abgleich();const s0=sel.size,my=ich(),play=my&&G.phase==='play',ziehen=my&&G.phase==='draw';
   $('gegner').dataset.n=G.n-1;
   $('gegner').innerHTML=Array.from({length:G.n-1},(_,k)=>(me+k+1)%G.n).map(i=>{
     const n=G.hands[i].length,pl=N?.plaetze[i],aus=pl&&!pl.bot&&(pl.ersatz||!pl.da);
     return `<div class="g ${G.turn===i&&G.phase!=='ende'?'dran':''} ${aus?'aus':''}" aria-label="${esc(G.namen[i])}: ${n} Karten${aus?', nicht am Handy':''}">${kopf(G.ges[i],G.namen[i],i)}<div><b>${esc(G.namen[i])}</b><span>${n}<em> ${n===1?'Karte':'Karten'}</em></span></div></div>`}).join('');
-  const top=G.disc.at(-1),darf=ziehen&&G.opened[me]&&top!==undefined;
+  const top=G.disc.at(-1),darf=play&&!s0&&G.took===null&&top!==undefined;
   $('stapel').innerHTML=`<button class="pl ${ziehen?'ruf':''}" id="stock" aria-label="Vom Stapel ziehen"><span class="k rueck"></span><small>${G.stock.length}</small></button>
   <button class="pl ${darf||play&&sel.size===1?'ruf':''}" id="disc" aria-label="Ablagestapel${top===undefined?', leer':', oben '+nm(top)}">${top===undefined?'<span class="k leer"></span>':karte(top)}</button>
   <div id="msg" aria-live="polite">${text}</div>`;
   const s=[...sel];
   $('tisch').innerHTML=G.melds.length?G.melds.map((m,i)=>`<button class="m ${G.neu.includes(i)?'neu':''} ${play&&darfAnlegen(G)&&s.some(c=>fits(m,c))?'passt':''}" data-m="${i}" aria-label="${m.t==='s'?'Satz':'Reihe'}: ${m.c.map(nm).join(', ')}">${m.c.map((c,k)=>karte(c,'','span','aria-hidden="true"',J(c)?`<small>${m.t==='s'?RN[m.r]:RN[m.a+k]}</small>`:'')).join('')}</button>`).join('')
     :'<p>Noch liegt nichts auf dem Tisch.</p>';
+  const nk=order.length;$('hand').style.setProperty('--sp',nk<15?7:nk<21?Math.ceil(nk/2):Math.max(7,Math.ceil(nk/3)));
   $('hand').innerHTML=order.map(c=>karte(c,(sel.has(c)?'sel ':'')+(c===frisch&&my?'frisch':''),'button',`aria-pressed="${sel.has(c)}"`)).join('');
   const m=s.length>2?meld(s):null,min=G.cfg.min;
   $('stand').innerHTML=m&&my&&min&&!darfAnlegen(G)?`Auswahl: <b>${mv(m)} von ${min} Punkten</b>`:m?`Auswahl: <b>${mv(m)} Punkte</b>`:`Runde ${G.round}/${G.cfg.rounds}, <b>${G.tot[me]} Punkte</b>`;
@@ -240,7 +241,7 @@ function render(){
 const sag=(a,b='')=>{text=`<b>${a}</b>${b}`;render()};
 function dran(vor=''){
   if(G.phase==='play')return sag('Du bist dran.','Leg aus oder wirf eine Karte ab.');
-  sag('Du bist dran.',(vor?vor+' ':'')+(G.opened[me]?'Zieh vom Stapel oder von der Ablage.':'Zieh vom Stapel.'));
+  sag('Du bist dran.',(vor?vor+' ':'')+'Zieh vom Stapel.');
 }
 async function loop(vor=''){ // Solo: Computergegner spielen, bis der Mensch dran ist
   const id=++lauf;save();
@@ -280,8 +281,9 @@ async function mach(x){
 }
 function tipp(){
   if(!ich())return;const h=G.hands[me];
-  if(G.phase==='draw')return willTake(G)?sag('Nimm die Ablage.',nm(G.disc.at(-1))+' kannst du gebrauchen.'):sag('Zieh vom Stapel.');
+  if(G.phase==='draw')return sag('Zieh vom Stapel.');
   sel.clear();
+  if(willTake(G))return sag('Nimm die Ablage dazu.',nm(G.disc.at(-1))+' kannst du gebrauchen.');
   if(darfAnlegen(G))for(const c of h){const m=G.melds.find(m=>{const f=fits(m,c);return f==='swap'||f&&!J(c)&&h.length>1});
     if(m){sel.add(c);return sag(nm(c)+' passt.',fits(m,c)==='swap'?'Tausch sie gegen den Joker.':'Tippe auf die gelbe Kombination.')}}
   const s=darfAnlegen(G)?solve(h,h.length-1):eroeffne(h,G.cfg.min,h.length-1);
@@ -296,7 +298,7 @@ $('spiel').addEventListener('click',e=>{
   if(t.dataset.m)return sel.size?mach({a:'add',i:+t.dataset.m,ids:[...sel]}):undefined;
   const id=t.id;
   if(id==='stock'){if(G.phase==='draw')mach({a:'draw'})}
-  else if(id==='disc'){if(G.phase==='play'){if(sel.size===1)mach({a:'discard',ids:[...sel]})}else mach({a:'draw',ab:true})}
+  else if(id==='disc'){if(G.phase==='play'){if(sel.size===1)return mach({a:'discard',ids:[...sel]})}mach({a:'draw',ab:true})}
   else if(id==='lay')mach({a:'lay',ids:[...sel]});
   else if(id==='ab')mach({a:'discard',ids:[...sel]});
   else if(id==='undo')mach({a:'undo'});
